@@ -2,13 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../app_colors.dart';
 import '../models/meal.dart';
+import '../services/cooking_plans.dart';
 import '../services/meal_service.dart';
 import '../widgets/meal_image.dart';
+import 'cooking_plans_page.dart';
 
 class MealDetailPage extends StatefulWidget {
-  const MealDetailPage({super.key, required this.meal, required this.service});
+  const MealDetailPage({
+    super.key,
+    required this.meal,
+    required this.service,
+    this.plans,
+  });
   final Meal meal;
   final MealService service;
+  final CookingPlans? plans;
 
   @override
   State<MealDetailPage> createState() => _MealDetailPageState();
@@ -77,6 +85,39 @@ class _MealDetailPageState extends State<MealDetailPage> {
                     ],
                   ),
                   const SizedBox(height: 24),
+                  if (widget.plans case final plans?) ...[
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final saved = await openCookingPlanForm(
+                          context,
+                          plans,
+                          meal.name,
+                        );
+                        if (!context.mounted || saved == null) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              saved.remind
+                                  ? 'Jadwal dan pengingat disimpan.'
+                                  : 'Jadwal disimpan. Pengingat nonaktif.',
+                            ),
+                            action: SnackBarAction(
+                              label: 'Lihat',
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      CookingPlansPage(store: plans),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.event_available_outlined),
+                      label: const Text('Jadwalkan masak'),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
                   if (snapshot.connectionState != ConnectionState.done)
                     const Padding(
                       padding: EdgeInsets.all(32),

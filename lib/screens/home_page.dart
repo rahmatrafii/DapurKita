@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../app_colors.dart';
 import '../models/meal.dart';
+import '../services/cooking_plans.dart';
 import '../services/meal_service.dart';
 import '../widgets/meal_image.dart';
+import 'cooking_plans_page.dart';
 import 'meal_detail_page.dart';
 
 class MealSearchPage extends StatefulWidget {
@@ -15,6 +17,7 @@ class MealSearchPage extends StatefulWidget {
 }
 
 class _MealSearchPageState extends State<MealSearchPage> {
+  final _plans = CookingPlans();
   final _searchController = TextEditingController();
   late final MealService _service;
   late Future<List<Meal>> _meals;
@@ -109,6 +112,15 @@ class _MealSearchPageState extends State<MealSearchPage> {
                             icon: const Icon(Icons.refresh, color: ink),
                           ),
                         ],
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CookingPlansPage(store: _plans),
+                          ),
+                        ),
+                        icon: const Icon(Icons.event_note_outlined),
+                        label: const Text('Rencana Masak'),
                       ),
                       const SizedBox(height: 16),
                       TextField(
@@ -398,7 +410,11 @@ class _MealSearchPageState extends State<MealSearchPage> {
             key: ValueKey('open-${meal.id}'),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => MealDetailPage(meal: meal, service: _service),
+                builder: (_) => MealDetailPage(
+                  meal: meal,
+                  service: _service,
+                  plans: _plans,
+                ),
               ),
             ),
             child: Semantics(
