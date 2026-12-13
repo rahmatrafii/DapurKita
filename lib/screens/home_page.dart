@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_colors.dart';
 import '../models/meal.dart';
 import '../services/cooking_plans.dart';
+import '../services/favorite_recipes.dart';
 import '../services/meal_service.dart';
 import '../services/recipe_translation.dart';
+import '../widgets/favorite_button.dart';
 import '../widgets/meal_image.dart';
 import '../widgets/recipe_attribution.dart';
 import 'cooking_plans_page.dart';
+import 'favorites_page.dart';
 import 'meal_detail_page.dart';
 
 class MealSearchPage extends StatefulWidget {
@@ -20,6 +25,7 @@ class MealSearchPage extends StatefulWidget {
 
 class _MealSearchPageState extends State<MealSearchPage> {
   late final CookingPlans _plans;
+  final _favorites = FavoriteRecipes();
   final _searchController = TextEditingController();
   late final MealService _service;
   late Future<List<Meal>> _meals;
@@ -37,6 +43,7 @@ class _MealSearchPageState extends State<MealSearchPage> {
     );
     _categories = _service.categories();
     _meals = _loadMeals();
+    unawaited(_favorites.load());
   }
 
   Future<List<Meal>> _loadMeals() async {
@@ -70,6 +77,7 @@ class _MealSearchPageState extends State<MealSearchPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _favorites.dispose();
     if (widget.service == null) _service.close();
     super.dispose();
   }
@@ -119,17 +127,37 @@ class _MealSearchPageState extends State<MealSearchPage> {
                           ),
                         ],
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => CookingPlansPage(
-                              store: _plans,
-                              service: _service,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => CookingPlansPage(
+                                  store: _plans,
+                                  service: _service,
+                                  favorites: _favorites,
+                                ),
+                              ),
                             ),
+                            icon: const Icon(Icons.event_note_outlined),
+                            label: const Text('Rencana Masak'),
                           ),
-                        ),
-                        icon: const Icon(Icons.event_note_outlined),
-                        label: const Text('Rencana Masak'),
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => FavoritesPage(
+                                  favorites: _favorites,
+                                  service: _service,
+                                  plans: _plans,
+                                ),
+                              ),
+                            ),
+                            icon: const Icon(Icons.favorite_border),
+                            label: const Text('Favorit'),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 16),
                       TextField(
@@ -406,27 +434,42 @@ class _MealSearchPageState extends State<MealSearchPage> {
       const SizedBox(height: 12),
       AspectRatio(
         aspectRatio: 1,
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: ValueKey('open-${meal.id}'),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => MealDetailPage(
-                  meal: meal,
-                  service: _service,
-                  plans: _plans,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(24),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: ValueKey('open-${meal.id}'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => MealDetailPage(
+                      meal: meal,
+                      service: _service,
+                      plans: _plans,
+                      favorites: _favorites,
+                    ),
+                  ),
+                ),
+                child: Semantics(
+                  button: true,
+                  label: 'Lihat resep ${meal.name}',
+                  child: MealImage(meal: meal),
                 ),
               ),
             ),
-            child: Semantics(
-              button: true,
-              label: 'Lihat resep ${meal.name}',
-              child: MealImage(meal: meal),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: FavoriteButton(
+                meal: meal,
+                favorites: _favorites,
+                onPhoto: true,
+              ),
             ),
-          ),
+          ],
         ),
       ),
       const SizedBox(height: 12),

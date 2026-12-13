@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../models/meal.dart';
 import '../services/cooking_plans.dart';
+import '../services/favorite_recipes.dart';
 import '../services/meal_service.dart';
 import '../widgets/meal_image.dart';
 import 'meal_detail_page.dart';
@@ -205,9 +206,11 @@ class CookingPlansPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.service,
+    required this.favorites,
   });
   final CookingPlans store;
   final MealService service;
+  final FavoriteRecipes favorites;
 
   @override
   State<CookingPlansPage> createState() => _CookingPlansPageState();
@@ -263,6 +266,7 @@ class _CookingPlansPageState extends State<CookingPlansPage> {
             meal: recipe,
             service: widget.service,
             plans: widget.store,
+            favorites: widget.favorites,
           ),
         ),
       );

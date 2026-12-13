@@ -64,6 +64,56 @@ Future<void> openHome(WidgetTester tester, MealService service) async {
 }
 
 void main() {
+  testWidgets('favorites open the saved recipe and persist after relaunch', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dapurkita/favorites');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? stored;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'load') return stored;
+      if (call.method == 'write') stored = call.arguments as String;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final service = mockService();
+    addTearDown(service.close);
+    await openHome(tester, service);
+
+    final add = find.byTooltip('Simpan Chicken Test ke Favorit');
+    await tester.ensureVisible(add);
+    expect(tester.getSize(add), const Size(48, 48));
+    final heart = find.descendant(
+      of: add,
+      matching: find.byIcon(Icons.favorite_border),
+    );
+    expect(tester.getSize(heart), const Size(18, 18));
+    await tester.tapAt(tester.getCenter(add) + const Offset(20, 0));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Hapus Chicken Test dari Favorit'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await openHome(tester, service);
+    final favorites = find.widgetWithText(OutlinedButton, 'Favorit');
+    await tester.ensureVisible(favorites);
+    await tester.tap(favorites);
+    await tester.pumpAndSettle();
+    expect(find.text('Chicken Test'), findsOneWidget);
+
+    await tester.tap(find.text('Chicken Test'));
+    await tester.pumpAndSettle();
+    expect(find.text('Detail resep'), findsOneWidget);
+    final remove = find.byTooltip('Hapus Chicken Test dari Favorit');
+    await tester.scrollUntilVisible(remove, 200);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Kembali'));
+    await tester.pumpAndSettle();
+    expect(find.text('Belum ada resep favorit'), findsOneWidget);
+    expect(jsonDecode(stored!), isEmpty);
+  });
+
   testWidgets('a legacy cooking plan links to its matching recipe', (
     tester,
   ) async {

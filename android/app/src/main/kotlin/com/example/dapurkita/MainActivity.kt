@@ -14,6 +14,20 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         recipeTranslator = RecipeTranslator(flutterEngine.dartExecutor.binaryMessenger)
+        val favorites = getSharedPreferences("dapurkita-favorites", MODE_PRIVATE)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dapurkita/favorites")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "load" -> result.success(favorites.getString("recipes", null))
+                    "write" -> {
+                        val saved = favorites.edit()
+                            .putString("recipes", call.arguments as String).commit()
+                        if (saved) result.success(null)
+                        else result.error("storage", "Favorit gagal disimpan.", null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dapurkita/reminders")
             .setMethodCallHandler { call, result ->
                 try {

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../app_colors.dart';
 import '../models/meal.dart';
 import '../services/cooking_plans.dart';
+import '../services/favorite_recipes.dart';
 import '../services/meal_service.dart';
+import '../widgets/favorite_button.dart';
 import '../widgets/meal_image.dart';
 import '../widgets/recipe_attribution.dart';
 import 'cooking_plans_page.dart';
@@ -13,10 +15,12 @@ class MealDetailPage extends StatefulWidget {
     super.key,
     required this.meal,
     required this.service,
+    required this.favorites,
     this.plans,
   });
   final Meal meal;
   final MealService service;
+  final FavoriteRecipes favorites;
   final CookingPlans? plans;
 
   @override
@@ -60,13 +64,22 @@ class _MealDetailPageState extends State<MealDetailPage> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  Text(
-                    meal.name,
-                    style: const TextStyle(
-                      fontSize: 28,
-                      height: 1.2,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          meal.name,
+                          style: const TextStyle(
+                            fontSize: 28,
+                            height: 1.2,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      FavoriteButton(meal: meal, favorites: widget.favorites),
+                    ],
                   ),
                   if (meal.category != 'Tanpa kategori' ||
                       meal.area != 'Resep internasional') ...[
@@ -115,6 +128,7 @@ class _MealDetailPageState extends State<MealDetailPage> {
                                   builder: (_) => CookingPlansPage(
                                     store: plans,
                                     service: widget.service,
+                                    favorites: widget.favorites,
                                   ),
                                 ),
                               ),
