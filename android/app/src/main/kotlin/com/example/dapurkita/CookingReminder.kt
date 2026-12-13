@@ -34,7 +34,9 @@ class CookingReminder : BroadcastReceiver() {
             if (plan.getString("id") == id && plan.getBoolean("remind") &&
                 plan.getLong("when") == time
             ) {
-                show(context, id, plan.getString("name"))
+                val recipe = if (plan.optBoolean("nameInIndonesian")) plan.getString("name")
+                    else "Buka Rencana Masak untuk melihat resep."
+                show(context, id, recipe)
                 return
             }
         }

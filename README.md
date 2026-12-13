@@ -1,6 +1,6 @@
 ﻿# DapurKita
 
-Aplikasi Flutter pencari resep untuk UTS Pemrograman Mobile. Antarmuka berbahasa Indonesia; nama, bahan, dan petunjuk resep mengikuti bahasa API (umumnya Inggris).
+Aplikasi Flutter pencari resep untuk Pemrograman Mobile. Di Android, antarmuka dan isi resep ditampilkan dalam bahasa Indonesia. Judul, bahan, dan petunjuk diterjemahkan otomatis di perangkat menggunakan [Google Translate melalui ML Kit](https://developers.google.com/ml-kit/language/translation). Paket bahasa memerlukan koneksi internet saat pertama kali diunduh. Pencarian mendukung kata kunci bahasa Indonesia dan nama hidangan aslinya.
 
 Nama tampilan aplikasi: **DapurKita**. Nama package/proyek Flutter: `dapurkita` (huruf kecil mengikuti aturan Dart). Identifier aplikasi: `com.example.dapurkita`.
 

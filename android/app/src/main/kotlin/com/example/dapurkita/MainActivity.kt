@@ -9,9 +9,11 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
+    private var recipeTranslator: RecipeTranslator? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        recipeTranslator = RecipeTranslator(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dapurkita/reminders")
             .setMethodCallHandler { call, result ->
                 try {
@@ -53,6 +55,12 @@ class MainActivity : FlutterActivity() {
                     result.error("cooking_plan", error.message, null)
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        recipeTranslator?.close()
+        recipeTranslator = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onRequestPermissionsResult(

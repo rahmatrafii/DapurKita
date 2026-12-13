@@ -5,6 +5,7 @@ import '../models/meal.dart';
 import '../services/cooking_plans.dart';
 import '../services/meal_service.dart';
 import '../widgets/meal_image.dart';
+import '../widgets/recipe_attribution.dart';
 import 'cooking_plans_page.dart';
 
 class MealDetailPage extends StatefulWidget {
@@ -67,23 +68,28 @@ class _MealDetailPageState extends State<MealDetailPage> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      Chip(
-                        label: Text(meal.category),
-                        backgroundColor: green.withValues(alpha: 0.15),
-                        side: BorderSide.none,
-                      ),
-                      Chip(
-                        label: Text(meal.area),
-                        backgroundColor: pale,
-                        side: BorderSide.none,
-                      ),
-                    ],
-                  ),
+                  if (meal.category != 'Tanpa kategori' ||
+                      meal.area != 'Resep internasional') ...[
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (meal.category != 'Tanpa kategori')
+                          Chip(
+                            label: Text(meal.categoryLabel),
+                            backgroundColor: green.withValues(alpha: 0.15),
+                            side: BorderSide.none,
+                          ),
+                        if (meal.area != 'Resep internasional')
+                          Chip(
+                            label: Text(meal.area),
+                            backgroundColor: pale,
+                            side: BorderSide.none,
+                          ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   if (widget.plans case final plans?) ...[
                     FilledButton.icon(
@@ -92,6 +98,7 @@ class _MealDetailPageState extends State<MealDetailPage> {
                           context,
                           plans,
                           meal.name,
+                          recipe: meal,
                         );
                         if (!context.mounted || saved == null) return;
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -105,8 +112,10 @@ class _MealDetailPageState extends State<MealDetailPage> {
                               label: 'Lihat',
                               onPressed: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      CookingPlansPage(store: plans),
+                                  builder: (_) => CookingPlansPage(
+                                    store: plans,
+                                    service: widget.service,
+                                  ),
                                 ),
                               ),
                             ),
@@ -199,9 +208,8 @@ class _MealDetailPageState extends State<MealDetailPage> {
                       ),
                     ),
                     const SizedBox(height: 28),
-                    const Text(
-                      'Sumber: TheMealDB. Bahan dan petunjuk mengikuti bahasa asli penyedia data.',
-                      style: TextStyle(color: muted, fontSize: 12, height: 1.7),
+                    RecipeAttribution(
+                      translated: widget.service.translatesRecipes,
                     ),
                   ],
                 ],

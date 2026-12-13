@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -63,6 +64,113 @@ Future<void> openHome(WidgetTester tester, MealService service) async {
 }
 
 void main() {
+  testWidgets('a legacy cooking plan links to its matching recipe', (
+    tester,
+  ) async {
+    final requests = <Uri>[];
+    final service = mockService(
+      handle: (request) async {
+        requests.add(request.url);
+        if (request.url.path.endsWith('categories.php')) {
+          return categoriesResponse();
+        }
+        if (request.url.path.endsWith('lookup.php')) return mealsResponse();
+        return mealsResponse([recipe(id: '2'), recipe()]);
+      },
+    );
+    addTearDown(service.close);
+    const reminders = MethodChannel('dapurkita/reminders');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(reminders, (call) async {
+      if (call.method == 'load') {
+        return jsonEncode([
+          {
+            'id': 'legacy',
+            'name': 'Chicken Test',
+            'when': DateTime.now()
+                .add(const Duration(days: 1))
+                .millisecondsSinceEpoch,
+            'remind': false,
+          },
+        ]);
+      }
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(reminders, null));
+
+    await openHome(tester, service);
+    final plans = find.widgetWithText(OutlinedButton, 'Rencana Masak');
+    await tester.ensureVisible(plans);
+    await tester.tap(plans);
+    await tester.pumpAndSettle();
+    expect(find.text('Pengingat nonaktif'), findsOneWidget);
+    final recipeLink = find.text('Lihat resep');
+    await tester.ensureVisible(recipeLink);
+    await tester.tapAt(tester.getCenter(recipeLink));
+    await tester.pumpAndSettle();
+    expect(find.text('Detail resep'), findsOneWidget);
+    expect(requests.last.queryParameters['i'], '1');
+  });
+
+  test(
+    'Indonesian searches keep dish names and localize recipe content',
+    () async {
+      final requests = <Uri>[];
+      final service = MealService(
+        client: MockClient((request) async {
+          requests.add(request.url);
+          if (request.url.path.endsWith('categories.php')) {
+            return categoriesResponse();
+          }
+          return mealsResponse([
+            {...recipe(), 'strMeasure1': '1 1/2 tbsp', 'strCountry': 'Turkey'},
+          ]);
+        }),
+        translate: (texts, {required toEnglish}) async => [
+          for (final text in texts)
+            (toEnglish
+                    ? {'ayam': 'chicken'}
+                    : {
+                        'Chicken Test': 'Ayam Uji',
+                        'Turkey': 'Turki',
+                        'Chicken': 'ayam',
+                        'Salt': 'garam',
+                        'Cook until ready.': 'Masak hingga matang.',
+                      })[text] ??
+                text,
+        ],
+      );
+      addTearDown(service.close);
+      final matches = await service.search('ayam');
+      expect(matches.single.name, 'Ayam Uji');
+      expect(requests.map((uri) => uri.queryParameters['s']), [
+        'ayam',
+        'chicken',
+      ]);
+      expect(await service.categories(), {
+        'Chicken': 'Ayam',
+        'Seafood': 'Hidangan laut',
+        'Dessert': 'Hidangan penutup',
+      });
+      final meal = await service.detail('1');
+      expect(meal.category, 'Chicken');
+      expect(meal.categoryLabel, 'Ayam');
+      expect(meal.area, 'Turki');
+      expect(meal.ingredients, ['1 1/2 sdm ayam', 'garam']);
+      expect(meal.instructions, 'Masak hingga matang.');
+    },
+  );
+
+  testWidgets('Material controls use the Indonesian locale', (tester) async {
+    final service = mockService();
+    addTearDown(service.close);
+    await openHome(tester, service);
+    final context = tester.element(find.byType(Scaffold));
+    expect(Localizations.localeOf(context).languageCode, 'id');
+    expect(MaterialLocalizations.of(context).backButtonTooltip, 'Kembali');
+    expect(find.widgetWithText(ChoiceChip, 'Ayam'), findsOneWidget);
+  });
+
   test('model pairs ingredients, skips gaps, country fallback and invalid identity', () {
     final meal = Meal.fromJson(recipe());
     expect(meal.ingredients, ['200 g Chicken', 'Salt']);
@@ -116,7 +224,11 @@ void main() {
         },
       );
       addTearDown(service.close);
-      expect(await service.categories(), ['Chicken', 'Seafood', 'Dessert']);
+      expect(await service.categories(), {
+        'Chicken': 'Ayam',
+        'Seafood': 'Hidangan laut',
+        'Dessert': 'Hidangan penutup',
+      });
       final summary = (await service.byCategory('Seafood')).single;
       expect(summary.category, 'Seafood');
       expect(summary.area, 'Brazil');
@@ -204,7 +316,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Bahan & takaran'));
       expect(find.text('200 g Chicken'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byType(TextField));
       await tester.enterText(find.byType(TextField), 'missing');

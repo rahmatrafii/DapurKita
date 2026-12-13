@@ -3,6 +3,7 @@ class Meal {
     required this.id,
     required this.name,
     required this.category,
+    required this.categoryLabel,
     required this.area,
     required this.imageUrl,
     required this.instructions,
@@ -12,12 +13,13 @@ class Meal {
   final String id;
   final String name;
   final String category;
+  final String categoryLabel;
   final String area;
   final String imageUrl;
   final String instructions;
   final List<String> ingredients;
 
-  factory Meal.fromJson(Map<String, dynamic> json) {
+  factory Meal.fromJson(Map<String, dynamic> json, {String? categoryLabel}) {
     String read(String key) {
       final value = json[key];
       if (value == null) return '';
@@ -40,12 +42,13 @@ class Meal {
         ingredients.add(measure.isEmpty ? ingredient : '$measure $ingredient');
       }
     }
+    final category = read('strCategory');
     return Meal(
       id: id,
       name: name,
-      category: read('strCategory').isEmpty
-          ? 'Tanpa kategori'
-          : read('strCategory'),
+      category: category.isEmpty ? 'Tanpa kategori' : category,
+      categoryLabel:
+          categoryLabel ?? (category.isEmpty ? 'Tanpa kategori' : category),
       area: read('strArea').isNotEmpty
           ? read('strArea')
           : read('strCountry').isNotEmpty

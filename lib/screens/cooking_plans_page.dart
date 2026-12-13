@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../app_colors.dart';
+import '../models/meal.dart';
 import '../services/cooking_plans.dart';
+import '../services/meal_service.dart';
+import '../widgets/meal_image.dart';
+import 'meal_detail_page.dart';
 
 String _date(DateTime date) {
   const months = [
@@ -29,17 +33,25 @@ Future<CookingPlan?> openCookingPlanForm(
   CookingPlans store,
   String name, {
   CookingPlan? plan,
+  Meal? recipe,
 }) => showDialog<CookingPlan>(
   context: context,
   barrierDismissible: false,
-  builder: (_) => _PlanForm(store: store, name: name, plan: plan),
+  builder: (_) =>
+      _PlanForm(store: store, name: name, plan: plan, recipe: recipe),
 );
 
 class _PlanForm extends StatefulWidget {
-  const _PlanForm({required this.store, required this.name, this.plan});
+  const _PlanForm({
+    required this.store,
+    required this.name,
+    this.plan,
+    this.recipe,
+  });
   final CookingPlans store;
   final String name;
   final CookingPlan? plan;
+  final Meal? recipe;
 
   @override
   State<_PlanForm> createState() => _PlanFormState();
@@ -86,6 +98,9 @@ class _PlanFormState extends State<_PlanForm> {
         name: widget.name,
         when: when,
         remind: _remind,
+        nameInIndonesian: widget.plan?.nameInIndonesian ?? true,
+        recipeId: widget.recipe?.id,
+        imageUrl: widget.recipe?.imageUrl,
       );
       if (!mounted) return;
       Navigator.pop(context, plan);
@@ -186,8 +201,13 @@ class _PlanFormState extends State<_PlanForm> {
 }
 
 class CookingPlansPage extends StatefulWidget {
-  const CookingPlansPage({super.key, required this.store});
+  const CookingPlansPage({
+    super.key,
+    required this.store,
+    required this.service,
+  });
   final CookingPlans store;
+  final MealService service;
 
   @override
   State<CookingPlansPage> createState() => _CookingPlansPageState();
@@ -195,11 +215,71 @@ class CookingPlansPage extends StatefulWidget {
 
 class _CookingPlansPageState extends State<CookingPlansPage> {
   late Future<(List<CookingPlan>, bool)> _results = _load();
+  final _legacyRecipes = <String, Future<Meal?>>{};
   bool _busy = false;
+  String? _openingRecipe;
 
   Future<(List<CookingPlan>, bool)> _load() async {
-    final plans = await widget.store.load();
+    final plans = await widget.store.loadLocalized();
     return (plans, await widget.store.remindersAllowed());
+  }
+
+  Future<Meal?> _findLegacyRecipe(String name) async {
+    try {
+      return await widget.service.findByTitle(name);
+    } on MealApiException {
+      return null;
+    }
+  }
+
+  Future<void> _openRecipe(CookingPlan plan, {required bool retry}) async {
+    if (_busy || _openingRecipe != null) return;
+    final recipeId = plan.recipeId;
+    setState(() {
+      _openingRecipe = plan.id;
+      if (retry && recipeId == null) {
+        _legacyRecipes[plan.name] = _findLegacyRecipe(plan.name);
+      }
+    });
+    try {
+      // Only older schedules need to look up the recipe by its saved title.
+      final recipe = recipeId == null
+          ? await _legacyRecipes[plan.name]
+          : Meal.fromJson({
+              'idMeal': recipeId,
+              'strMeal': plan.name,
+              'strMealThumb': plan.imageUrl,
+            });
+      if (!mounted) return;
+      if (recipe == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Resep belum ditemukan. Coba lagi.')),
+        );
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => MealDetailPage(
+            meal: recipe,
+            service: widget.service,
+            plans: widget.store,
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _openingRecipe = null);
+    }
+  }
+
+  Future<void> _edit(CookingPlan plan, Meal? recipe) async {
+    final changed = await openCookingPlanForm(
+      context,
+      widget.store,
+      plan.name,
+      plan: plan,
+      recipe: recipe,
+    );
+    if (mounted && changed != null) setState(() => _results = _load());
   }
 
   Future<void> _remove(CookingPlan plan) async {
@@ -245,7 +325,14 @@ class _CookingPlansPageState extends State<CookingPlansPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Rencana Masak')),
+    backgroundColor: pale,
+    appBar: AppBar(
+      backgroundColor: pale,
+      title: const Text(
+        'Rencana Masak',
+        style: TextStyle(fontWeight: FontWeight.w700),
+      ),
+    ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -266,7 +353,7 @@ class _CookingPlansPageState extends State<CookingPlansPage> {
               }
               final (plans, allowed) = snapshot.requireData;
               return ListView(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(22, 16, 22, 32),
                 children: [
                   if (!widget.store.android)
                     const Padding(
@@ -299,64 +386,39 @@ class _CookingPlansPageState extends State<CookingPlansPage> {
                     ),
                   ],
                   for (final plan in plans)
-                    Card(
-                      color: pale,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
+                    FutureBuilder<Meal?>(
+                      key: ValueKey(plan.id),
+                      future: plan.recipeId == null
+                          ? _legacyRecipes.putIfAbsent(
                               plan.name,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${_date(plan.when)} · ${_time(TimeOfDay.fromDateTime(plan.when))}',
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              plan.when.isBefore(DateTime.now())
-                                  ? 'Jadwal berlalu'
-                                  : plan.remind && allowed
-                                  ? 'Pengingat aktif'
-                                  : 'Pengingat nonaktif',
-                              style: const TextStyle(color: muted),
-                            ),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                TextButton.icon(
-                                  onPressed: _busy
-                                      ? null
-                                      : () async {
-                                          final changed =
-                                              await openCookingPlanForm(
-                                                context,
-                                                widget.store,
-                                                plan.name,
-                                                plan: plan,
-                                              );
-                                          if (mounted && changed != null) {
-                                            setState(() => _results = _load());
-                                          }
-                                        },
-                                  icon: const Icon(Icons.edit_outlined),
-                                  label: const Text('Ubah'),
+                              () => _findLegacyRecipe(plan.name),
+                            )
+                          : null,
+                      builder: (context, recipe) {
+                        final disabled = _busy || _openingRecipe != null;
+                        return _CookingPlanCard(
+                          plan: plan,
+                          imageUrl:
+                              plan.imageUrl ?? recipe.data?.imageUrl ?? '',
+                          remindersAllowed: allowed,
+                          opening: _openingRecipe == plan.id,
+                          onOpen: disabled
+                              ? null
+                              : () => _openRecipe(
+                                  plan,
+                                  retry:
+                                      recipe.connectionState ==
+                                          ConnectionState.done &&
+                                      recipe.data == null,
                                 ),
-                                TextButton.icon(
-                                  onPressed: _busy
-                                      ? null
-                                      : () => _confirmRemove(plan),
-                                  icon: const Icon(Icons.delete_outline),
-                                  label: const Text('Hapus'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
+                          onEdit: disabled
+                              ? null
+                              : () => _edit(plan, recipe.data),
+                          onRemove: disabled
+                              ? null
+                              : () => _confirmRemove(plan),
+                        );
+                      },
                     ),
                 ],
               );
@@ -365,5 +427,210 @@ class _CookingPlansPageState extends State<CookingPlansPage> {
         ),
       ),
     ),
+  );
+}
+
+class _CookingPlanCard extends StatelessWidget {
+  const _CookingPlanCard({
+    required this.plan,
+    required this.imageUrl,
+    required this.remindersAllowed,
+    required this.opening,
+    this.onOpen,
+    this.onEdit,
+    this.onRemove,
+  });
+
+  final CookingPlan plan;
+  final String imageUrl;
+  final bool remindersAllowed;
+  final bool opening;
+  final VoidCallback? onOpen;
+  final VoidCallback? onEdit;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final passed = !plan.when.isAfter(DateTime.now());
+    final active = !passed && plan.remind && remindersAllowed;
+    final (status, statusIcon) = passed
+        ? ('Jadwal berlalu', Icons.history)
+        : active
+        ? ('Pengingat aktif', Icons.notifications_active_outlined)
+        : ('Pengingat nonaktif', Icons.notifications_off_outlined);
+    final actionStyle = TextButton.styleFrom(
+      foregroundColor: onGreen,
+      minimumSize: const Size(48, 48),
+    );
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 20),
+      color: Colors.white,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: onGreen.withValues(alpha: 0.10)),
+      ),
+      child: Column(
+        children: [
+          Stack(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AspectRatio(
+                    aspectRatio: 2,
+                    child: MealImage.fromUrl(
+                      imageUrl: imageUrl,
+                      name: plan.name,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          plan.name,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                color: onGreen,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        const SizedBox(height: 12),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: pale,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              child: Wrap(
+                                spacing: 16,
+                                runSpacing: 8,
+                                children: [
+                                  _PlanLabel(
+                                    icon: Icons.calendar_today_outlined,
+                                    label: _date(plan.when),
+                                  ),
+                                  _PlanLabel(
+                                    icon: Icons.schedule,
+                                    label:
+                                        'Pukul ${_time(TimeOfDay.fromDateTime(plan.when))}',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          alignment: WrapAlignment.spaceBetween,
+                          children: [
+                            _PlanLabel(
+                              icon: statusIcon,
+                              label: status,
+                              color: active ? onGreen : muted,
+                            ),
+                            _PlanLabel(
+                              icon: Icons.arrow_forward,
+                              label: opening ? 'Membuka resep…' : 'Lihat resep',
+                              color: onGreen,
+                              emphasize: true,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              Positioned.fill(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Semantics(
+                    button: true,
+                    label: 'Lihat resep ${plan.name}',
+                    child: InkWell(onTap: onOpen),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    style: actionStyle,
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 19),
+                    label: const Text('Ubah'),
+                  ),
+                  TextButton.icon(
+                    style: actionStyle.copyWith(
+                      foregroundColor: WidgetStateProperty.resolveWith(
+                        (states) => states.contains(WidgetState.disabled)
+                            ? null
+                            : Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    onPressed: onRemove,
+                    icon: const Icon(Icons.delete_outline, size: 19),
+                    label: const Text('Hapus'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanLabel extends StatelessWidget {
+  const _PlanLabel({
+    required this.icon,
+    required this.label,
+    this.color = ink,
+    this.emphasize = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool emphasize;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 17, color: color),
+      const SizedBox(width: 7),
+      Flexible(
+        child: Text(
+          label,
+          style: TextStyle(
+            color: color,
+            fontWeight: emphasize ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    ],
   );
 }

@@ -46,7 +46,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('category-Chicken')));
     await tester.tap(find.byKey(const Key('category-Chicken')));
     await tester.pump(const Duration(milliseconds: 700));
-    await waitFor(find.textContaining('resep · Chicken'));
+    await waitFor(find.textContaining('resep · Ayam'));
     await tester.pump(const Duration(seconds: 2));
     await capture('03-category');
 
@@ -65,7 +65,7 @@ void main() {
     await capture('04-detail');
     await tester.ensureVisible(find.text('Bahan & takaran'));
     await capture('05-ingredients');
-    await tester.pageBack();
+    await tester.tap(find.byTooltip('Kembali'));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.drag(
       find.byKey(const Key('home-scroll')),

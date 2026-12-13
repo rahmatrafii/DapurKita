@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dapurkita/services/cooking_plans.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,9 +11,10 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   late List<MethodCall> calls;
   late bool permission;
+  late String? stored;
 
   setUp(() {
-    String? stored;
+    stored = null;
     calls = [];
     permission = true;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -25,6 +28,30 @@ void main() {
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
   test(
+    'legacy plan names are translated without changing the saved reminder',
+    () async {
+      final date = DateTime.now().add(const Duration(days: 1));
+      stored = jsonEncode([
+        {
+          'id': 'legacy',
+          'name': 'Fried chicken',
+          'when': date.millisecondsSinceEpoch,
+          'remind': true,
+        },
+      ]);
+      final original = stored;
+      final store = CookingPlans(
+        localizeNames: (names) async => {'Fried chicken': 'Ayam goreng'},
+      );
+      final plan = (await store.loadLocalized()).single;
+      expect(plan.id, 'legacy');
+      expect(plan.name, 'Ayam goreng');
+      expect(plan.remind, isTrue);
+      expect(stored, original);
+    },
+  );
+
+  test(
     'plans persist in time order and editing replaces the same reminder',
     () async {
       final store = CookingPlans();
@@ -33,6 +60,8 @@ void main() {
         name: 'Pasta',
         when: tomorrow.add(const Duration(hours: 1)),
         remind: true,
+        recipeId: '52771',
+        imageUrl: 'https://example.com/pasta.jpg',
       );
       await store.save(name: 'Nasi', when: tomorrow, remind: false);
       expect((await CookingPlans().load()).map((plan) => plan.name), [
@@ -46,6 +75,14 @@ void main() {
         remind: true,
       );
       expect(updated.id, first.id);
+      expect(updated.recipeId, '52771');
+      expect(updated.imageUrl, 'https://example.com/pasta.jpg');
+      expect(
+        (await store.load())
+            .singleWhere((plan) => plan.id == first.id)
+            .recipeId,
+        '52771',
+      );
       expect(
         calls
             .where((call) => call.method == 'schedule')

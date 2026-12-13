@@ -4,7 +4,9 @@ import '../app_colors.dart';
 import '../models/meal.dart';
 import '../services/cooking_plans.dart';
 import '../services/meal_service.dart';
+import '../services/recipe_translation.dart';
 import '../widgets/meal_image.dart';
+import '../widgets/recipe_attribution.dart';
 import 'cooking_plans_page.dart';
 import 'meal_detail_page.dart';
 
@@ -17,18 +19,22 @@ class MealSearchPage extends StatefulWidget {
 }
 
 class _MealSearchPageState extends State<MealSearchPage> {
-  final _plans = CookingPlans();
+  late final CookingPlans _plans;
   final _searchController = TextEditingController();
   late final MealService _service;
   late Future<List<Meal>> _meals;
-  late Future<List<String>> _categories;
+  late Future<Map<String, String>> _categories;
   String _query = '';
   String? _category;
 
   @override
   void initState() {
     super.initState();
-    _service = widget.service ?? MealService();
+    _service =
+        widget.service ?? MealService(translate: androidRecipeTranslation);
+    _plans = CookingPlans(
+      localizeNames: _service.translatesRecipes ? _service.localizeNames : null,
+    );
     _categories = _service.categories();
     _meals = _loadMeals();
   }
@@ -116,7 +122,10 @@ class _MealSearchPageState extends State<MealSearchPage> {
                       OutlinedButton.icon(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
-                            builder: (_) => CookingPlansPage(store: _plans),
+                            builder: (_) => CookingPlansPage(
+                              store: _plans,
+                              service: _service,
+                            ),
                           ),
                         ),
                         icon: const Icon(Icons.event_note_outlined),
@@ -150,7 +159,7 @@ class _MealSearchPageState extends State<MealSearchPage> {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'Cari dalam bahasa Inggris, misalnya chicken atau pasta.',
+                        'Coba cari nama hidangan, misalnya ayam goreng atau pasta.',
                         style: TextStyle(fontSize: 12, color: muted),
                       ),
                       const SizedBox(height: 24),
@@ -167,7 +176,7 @@ class _MealSearchPageState extends State<MealSearchPage> {
                 ),
               ),
               SliverToBoxAdapter(
-                child: FutureBuilder<List<String>>(
+                child: FutureBuilder<Map<String, String>>(
                   future: _categories,
                   builder: (context, snapshot) {
                     return Column(
@@ -180,8 +189,9 @@ class _MealSearchPageState extends State<MealSearchPage> {
                             children: [
                               _categoryChip('Semua', null),
                               for (final category
-                                  in snapshot.data ?? <String>[])
-                                _categoryChip(category, category),
+                                  in (snapshot.data ?? const <String, String>{})
+                                      .entries)
+                                _categoryChip(category.value, category.key),
                             ],
                           ),
                         ),
@@ -226,7 +236,7 @@ class _MealSearchPageState extends State<MealSearchPage> {
                         children: [
                           CircularProgressIndicator(),
                           SizedBox(height: 16),
-                          Text('Sedang mengambil resep...'),
+                          Text('Sedang menyiapkan resep…'),
                         ],
                       ),
                     );
@@ -281,7 +291,7 @@ class _MealSearchPageState extends State<MealSearchPage> {
                           child: Text(
                             _query.isEmpty && _category == null
                                 ? 'Inspirasi untuk hari ini'
-                                : '${meals.length} resep${_category == null ? '' : ' · $_category'}',
+                                : '${meals.length} resep${_category == null ? '' : ' · ${meals.first.categoryLabel}'}',
                             style: const TextStyle(
                               color: muted,
                               fontWeight: FontWeight.w500,
@@ -321,17 +331,11 @@ class _MealSearchPageState extends State<MealSearchPage> {
                           },
                         ),
                       ),
-                      const SliverToBoxAdapter(
+                      SliverToBoxAdapter(
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(24, 8, 24, 28),
-                          child: Text(
-                            'Resep dari TheMealDB · Bahan dan petunjuk mengikuti bahasa asli sumber.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: muted,
-                              fontSize: 12,
-                              height: 1.6,
-                            ),
+                          padding: const EdgeInsets.fromLTRB(24, 8, 24, 28),
+                          child: RecipeAttribution(
+                            translated: _service.translatesRecipes,
                           ),
                         ),
                       ),
@@ -391,7 +395,7 @@ class _MealSearchPageState extends State<MealSearchPage> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              meal.category,
+              meal.categoryLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
